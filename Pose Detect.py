@@ -19,11 +19,33 @@ class PoseApp(QWidget):
         self.start_btn = QPushButton("Start Camera")
         self.stop_btn = QPushButton("Stop Camera")
 
-        layout = QVBoxLayout()
-        layout.addWidget(self.video_label)
-        layout.addWidget(self.start_btn)
-        layout.addWidget(self.stop_btn)
-        self.setLayout(layout)
+        # Layouts
+        self.video_label.setMinimumSize(640, 480)
+
+        self.status_label = QLabel("Status: Waiting")
+        self.status_label.setStyleSheet("font-size:16px; font-weight:bold;")
+
+        self.counter_label = QLabel("Throw Attempts: 0")
+        self.counter_label.setStyleSheet("font-size:16px; color:blue;")
+
+        right_layout = QVBoxLayout()
+        right_layout.addWidget(self.status_label)
+        right_layout.addWidget(self.counter_label)
+        right_layout.addStretch()
+
+        main_layout = QVBoxLayout()
+        main_layout.addWidget(self.video_label)
+        main_layout.addLayout(right_layout)
+
+        control_layout = QVBoxLayout()
+        control_layout.addWidget(self.start_btn)
+        control_layout.addWidget(self.stop_btn)
+
+        final_layout = QVBoxLayout()
+        final_layout.addLayout(main_layout)
+        final_layout.addLayout(control_layout)
+
+        self.setLayout(final_layout)
 
         # Signals
         self.start_btn.clicked.connect(self.start_camera)
@@ -33,6 +55,11 @@ class PoseApp(QWidget):
         self.cap = None
         self.timer = QTimer()
         self.timer.timeout.connect(self.update_frame)
+
+        # Throw detection variables
+        self.throw_count = 0
+        self.prev_wrist_y = None
+        self.throw_cooldown = 0
 
         # MediaPipe Pose
         self.mp_pose = mp.solutions.pose
@@ -69,6 +96,27 @@ class PoseApp(QWidget):
         results = self.pose.process(rgb)
 
         if results.pose_landmarks:
+            landmarks = results.pose_landmarks.landmark
+            right_wrist = landmarks[self.mp_pose.PoseLandmark.RIGHT_WRIST]
+            right_shoulder = landmarks[self.mp_pose.PoseLandmark.RIGHT_SHOULDER]
+
+            # Simple throw heuristic: fast upward wrist movement
+            if self.prev_wrist_y is not None:
+                delta = self.prev_wrist_y - right_wrist.y
+                if delta > 0.05 and self.throw_cooldown == 0:
+                    self.throw_count += 1
+                    self.counter_label.setText(f"Throw Attempts: {self.throw_count}")
+                    self.status_label.setText("Status: THROW DETECTED")
+                    self.status_label.setStyleSheet("font-size:16px; font-weight:bold; color:red;")
+                    self.throw_cooldown = 15
+                else:
+                    self.status_label.setText("Status: Monitoring")
+                    self.status_label.setStyleSheet("font-size:16px; font-weight:bold; color:green;")
+
+            self.prev_wrist_y = right_wrist.y
+            if self.throw_cooldown > 0:
+                self.throw_cooldown -= 1
+
             self.mp_draw.draw_landmarks(
                 frame,
                 results.pose_landmarks,
