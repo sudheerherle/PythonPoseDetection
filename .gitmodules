@@ -1,0 +1,3 @@
+[submodule "yowo_model_code/YOWOv3"]
+	path = yowo_model_code/YOWOv3
+	url = https://github.com/<OWNER>/<REPO>.git
